@@ -1,0 +1,19 @@
+{
+  "slot": {"date": "2026-12-04", "time": "10:00-11:00", "service": "crown prep", "value_usd": 450, "cancelled_at": "09:12", "notice_minutes": 48},
+  "scoring": {
+    "service_match": {"exact": 40, "related": 20, "other": 0},
+    "time_window_fits": 30,
+    "can_arrive_by_10:00": 15,
+    "waiting_days": "min(days_waiting, 10)",
+    "reliability": {"0_prior_no_shows": 5, "1_prior": 0, "2+_prior": -10},
+    "hard_gates": ["must be able to arrive by 10:00", "service and time window must be known — blank entries excluded, never guessed"],
+    "tie_break": "longest waiting first"
+  },
+  "tests": [
+    {"id": "A", "name": "Full waitlist — Sara offered first, $450 recovered", "ranking": {"Sara": 99, "Bilal": 89, "Ayesha": 80, "Zain": 52}, "gated_out": "Omar (exact match, 81 on points, but cannot arrive by 10:00 — INELIGIBLE, excluded before ranking)", "offer_first": "Sara (crown prep, fits, can arrive, 9 days waiting, 0 prior no-shows)", "recovered_usd": 450},
+    {"id": "B", "name": "No exact match — best is a related service, flagged PARTIAL", "ranking": {"Ayesha": 80, "Zain": 52}, "flag": "PARTIAL — Ayesha wants a filling, not a crown prep; offer only as an alternative and confirm, never silently repurpose the slot"},
+    {"id": "C", "name": "Top candidate cannot arrive — next best offered first", "offer_first": "Bilal at 89 (Sara gated out — cannot arrive by 10:00)"},
+    {"id": "D", "name": "Blank entry excluded + UNKNOWN flag", "entry": "Danish — service and time window blank", "result": "excluded from ranking, flagged UNKNOWN, never guessed"},
+    {"id": "E", "name": "Tie 94-94 broken by longest wait", "scores": {"Hina": 94, "Maryam": 94}, "detail": "Hina: 9 days waiting, 1 prior no-show (40+30+15+9+0); Maryam: 4 days waiting, 0 prior (40+30+15+4+5)", "offer_first": "Hina — waiting 9 days vs 4 days"}
+  ]
+}

@@ -1,0 +1,392 @@
+{
+ "id": "W4itL1stF1ll3r8xQ",
+ "active": false,
+ "connections": {
+  "Cancellation Webhook": {
+   "main": [
+    [
+     {
+      "index": 0,
+      "node": "Validate Slot",
+      "type": "main"
+     }
+    ]
+   ]
+  },
+  "Validate Slot": {
+   "main": [
+    [
+     {
+      "index": 0,
+      "node": "Gate Eligibility",
+      "type": "main"
+     }
+    ]
+   ]
+  },
+  "Gate Eligibility": {
+   "main": [
+    [
+     {
+      "index": 0,
+      "node": "Score Waitlist",
+      "type": "main"
+     }
+    ]
+   ]
+  },
+  "Score Waitlist": {
+   "main": [
+    [
+     {
+      "index": 0,
+      "node": "Rank + Tie-Break",
+      "type": "main"
+     }
+    ]
+   ]
+  },
+  "Rank + Tie-Break": {
+   "main": [
+    [
+     {
+      "index": 0,
+      "node": "Route Match",
+      "type": "main"
+     }
+    ]
+   ]
+  },
+  "Route Match": {
+   "main": [
+    [
+     {
+      "index": 0,
+      "node": "Draft Offer",
+      "type": "main"
+     }
+    ],
+    [
+     {
+      "index": 0,
+      "node": "Clean Offer",
+      "type": "main"
+     }
+    ]
+   ]
+  },
+  "Draft Offer": {
+   "main": [
+    [
+     {
+      "index": 0,
+      "node": "Parse Offer",
+      "type": "main"
+     }
+    ]
+   ]
+  },
+  "Parse Offer": {
+   "main": [
+    [
+     {
+      "index": 0,
+      "node": "Merge",
+      "type": "main"
+     }
+    ]
+   ]
+  },
+  "Clean Offer": {
+   "main": [
+    [
+     {
+      "index": 1,
+      "node": "Merge",
+      "type": "main"
+     }
+    ]
+   ]
+  },
+  "Merge": {
+   "main": [
+    [
+     {
+      "index": 0,
+      "node": "Build Fill Report",
+      "type": "main"
+     }
+    ]
+   ]
+  },
+  "Build Fill Report": {
+   "main": [
+    [
+     {
+      "index": 0,
+      "node": "Respond \u2014 Fill Report",
+      "type": "main"
+     }
+    ]
+   ]
+  },
+  "Groq Chat Model": {
+   "ai_languageModel": [
+    [
+     {
+      "index": 0,
+      "node": "Draft Offer",
+      "type": "ai_languageModel"
+     }
+    ]
+   ]
+  }
+ },
+ "name": "AI Appointment Waitlist Filler",
+ "nodes": [
+  {
+   "id": "400ce402-de51-432f-bac2-ff8bbfba35e1",
+   "name": "README Note",
+   "type": "n8n-nodes-base.stickyNote",
+   "typeVersion": 1,
+   "position": [
+    0,
+    0
+   ],
+   "parameters": {
+    "color": 4,
+    "content": "## AI Appointment Waitlist Filler (demo clinic, Riverside Dental)\nA patient cancels \u2014 the clinic POSTs the freed slot (date, time, service, value) + its waitlist (JSON). Code scores every entry deterministically out of 100: service exact 40 / related 20 / other 0; window fits 30; can arrive within the slot 15; waiting days capped at 10; reliability +5 / 0 / \u221210 for 0 / 1 / 2+ prior no-shows. Hard gates BEFORE ranking: cannot arrive by slot start = ineligible (points do not save them); blank service or window = excluded + UNKNOWN, never guessed. Ties break by longest wait. AI writes ONLY the personalised offer draft for the top-ranked candidate \u2014 nobody is messaged automatically, the front desk sends it. Output: ranked fill list + offer draft. If nobody fits, the report says so. Demo slot \u2014 Fri 4 Dec 10:00\u201311:00 crown prep, $450, cancelled 09:12. No email/sheet step (no Google APIs on this VM).",
+    "height": 300,
+    "width": 460
+   }
+  },
+  {
+   "id": "46afb686-a75c-42dc-8542-6859a8131e60",
+   "name": "Cancellation Webhook",
+   "type": "n8n-nodes-base.webhook",
+   "typeVersion": 2,
+   "position": [
+    0,
+    320
+   ],
+   "notes": "POST the cancellation here (JSON): {clinic, slot: {date: '2026-12-04', time: '10:00-11:00', service: 'crown prep', value_usd: 450, cancelled_at: '09:12', notice_minutes: 48, related_services: ['filling', 'root canal']}, waitlist: [{name, service_wanted, available_window: 'HH:MM-HH:MM', can_arrive_by: 'HH:MM', days_waiting, prior_no_shows}]}.",
+   "parameters": {
+    "httpMethod": "POST",
+    "options": {},
+    "path": "fill",
+    "responseMode": "responseNode"
+   },
+   "webhookId": "c9d4e5f6-7a8b-4c1d-9e2f-3a4b5c6d7e8f"
+  },
+  {
+   "id": "7b642c1e-4553-44e6-862e-9ee9e589c970",
+   "name": "Validate Slot",
+   "type": "n8n-nodes-base.code",
+   "typeVersion": 2,
+   "position": [
+    260,
+    320
+   ],
+   "parameters": {
+    "jsCode": "const body = $json.body || $json;\nconst clinic = body.clinic || 'Riverside Dental Clinic';\nconst slot = body.slot || {};\nconst waitlist = Array.isArray(body.waitlist) ? body.waitlist : [];\nif (!slot.date || !slot.time || !slot.service || !isFinite(Number(slot.value_usd))) {\n  throw new Error('Invalid slot: date, time, service and value_usd are all required');\n}\nif (!/^\\d{2}:\\d{2}-\\d{2}:\\d{2}$/.test(slot.time)) {\n  throw new Error('Invalid slot.time, expected HH:MM-HH:MM: ' + slot.time);\n}\nreturn [{json: {clinic, slot: {date: String(slot.date), time: slot.time, service: String(slot.service), value_usd: Number(slot.value_usd), cancelled_at: slot.cancelled_at || null, notice_minutes: slot.notice_minutes || null, related_services: Array.isArray(slot.related_services) ? slot.related_services : []}, waitlist}}];"
+   }
+  },
+  {
+   "id": "249eec18-867c-4a85-a52d-88b0c1343d6d",
+   "name": "Gate Eligibility",
+   "type": "n8n-nodes-base.code",
+   "typeVersion": 2,
+   "position": [
+    520,
+    320
+   ],
+   "parameters": {
+    "jsCode": "const d = $json;\nconst slot = d.slot;\nconst slotStart = slot.time.split('-')[0];\nfunction parseTime(s) {\n  if (typeof s !== 'string') return null;\n  const m = s.match(/^(\\d{2}):(\\d{2})$/);\n  if (!m) return null;\n  return (+m[1]) * 60 + (+m[2]);\n}\nconst startMin = parseTime(slotStart);\nconst eligible = [];\nconst gatedOut = [];\nconst unknownEntries = [];\nfor (const e of d.waitlist) {\n  const name = String(e.name || 'Unknown');\n  const service = (e.service_wanted || '').toString().trim();\n  const window = (e.available_window || '').toString().trim();\n  if (!service || !window) {\n    unknownEntries.push({name, reason: 'service or time window blank \u2014 excluded from ranking, never guessed'});\n    continue;\n  }\n  const arriveMin = parseTime(e.can_arrive_by);\n  if (arriveMin === null || arriveMin > startMin) {\n    gatedOut.push({name, service_wanted: service, available_window: window, can_arrive_by: e.can_arrive_by || null, days_waiting: Number(e.days_waiting) || 0, prior_no_shows: Number(e.prior_no_shows) || 0, reason: 'cannot arrive by slot start ' + slotStart + ' \u2014 ineligible, excluded before ranking'});\n    continue;\n  }\n  eligible.push({name, service_wanted: service, available_window: window, can_arrive_by: e.can_arrive_by, days_waiting: Number(e.days_waiting) || 0, prior_no_shows: Number(e.prior_no_shows) || 0});\n}\nreturn [{json: {clinic: d.clinic, slot: d.slot, eligible, gatedOut, unknownEntries}}];"
+   }
+  },
+  {
+   "id": "d892b780-8748-4545-9218-c69a54b4cb7b",
+   "name": "Score Waitlist",
+   "type": "n8n-nodes-base.code",
+   "typeVersion": 2,
+   "position": [
+    780,
+    320
+   ],
+   "parameters": {
+    "jsCode": "const d = $json;\nconst slot = d.slot;\nconst slotStart = slot.time.split('-')[0];\nconst slotEnd = slot.time.split('-')[1];\nfunction parseTime(s) {\n  if (typeof s !== 'string') return null;\n  const m = s.match(/^(\\d{2}):(\\d{2})$/);\n  if (!m) return null;\n  return (+m[1]) * 60 + (+m[2]);\n}\nconst startMin = parseTime(slotStart);\nconst endMin = parseTime(slotEnd);\nconst related = (slot.related_services || []).map(s => String(s).toLowerCase());\nfunction scoreEntry(e) {\n  const wanted = String(e.service_wanted || '').toLowerCase();\n  const service = String(slot.service).toLowerCase();\n  let servicePts = 0, match = 'other';\n  if (wanted === service) { servicePts = 40; match = 'exact'; }\n  else if (related.indexOf(wanted) !== -1) { servicePts = 20; match = 'related'; }\n  let windowPts = 0;\n  const wm = String(e.available_window || '').match(/^(\\d{2}):(\\d{2})-(\\d{2}):(\\d{2})$/);\n  if (wm) {\n    const ws = (+wm[1]) * 60 + (+wm[2]);\n    const we = (+wm[3]) * 60 + (+wm[4]);\n    if (ws <= startMin && we >= endMin) windowPts = 30;\n  }\n  const arriveMin = parseTime(e.can_arrive_by);\n  const arrivePts = (arriveMin !== null && arriveMin <= endMin) ? 15 : 0;\n  const waitPts = Math.min(Math.max(Number(e.days_waiting) || 0, 0), 10);\n  const prior = Number(e.prior_no_shows) || 0;\n  const relPts = prior === 0 ? 5 : prior === 1 ? 0 : -10;\n  const total = servicePts + windowPts + arrivePts + waitPts + relPts;\n  return Object.assign({}, e, {match, score: total, breakdown: {service: servicePts, window: windowPts, arrive: arrivePts, waiting: waitPts, reliability: relPts}});\n}\nconst scored = d.eligible.map(scoreEntry);\nconst gatedScored = d.gatedOut.map(scoreEntry);\nreturn [{json: {clinic: d.clinic, slot: d.slot, scored, gatedOut: gatedScored, unknownEntries: d.unknownEntries}}];"
+   }
+  },
+  {
+   "id": "6e7cb45b-2835-4b58-8e44-6b1f47e52174",
+   "name": "Rank + Tie-Break",
+   "type": "n8n-nodes-base.code",
+   "typeVersion": 2,
+   "position": [
+    1040,
+    320
+   ],
+   "parameters": {
+    "jsCode": "const d = $json;\nconst ranked = d.scored.slice().sort((a, b) => {\n  if (b.score !== a.score) return b.score - a.score;\n  return b.days_waiting - a.days_waiting;\n});\nconst top = ranked.length ? ranked[0] : null;\nconst matchType = !top ? 'NOBODY_FITS' : top.match === 'exact' ? 'EXACT' : 'PARTIAL';\nconst filled = !!top;\nconst recoveredUsd = filled ? d.slot.value_usd : 0;\nreturn [{json: {clinic: d.clinic, slot: d.slot, ranked, topCandidate: top, matchType, filled, recoveredUsd, gatedOut: d.gatedOut, unknownEntries: d.unknownEntries}}];"
+   }
+  },
+  {
+   "id": "d41f539b-c48e-4b23-8091-4d0f2fcab9ac",
+   "name": "Route Match",
+   "type": "n8n-nodes-base.if",
+   "typeVersion": 2.2,
+   "position": [
+    1300,
+    320
+   ],
+   "parameters": {
+    "conditions": {
+     "options": {
+      "caseSensitive": true,
+      "leftValue": "",
+      "typeValidation": "loose",
+      "version": 2
+     },
+     "conditions": [
+      {
+       "id": "08ac798e-670c-4949-99aa-9461b96c1399",
+       "leftValue": "={{ $json.filled }}",
+       "rightValue": true,
+       "operator": {
+        "type": "boolean",
+        "operation": "equals"
+       }
+      }
+     ],
+     "combinator": "and"
+    },
+    "looseTypeValidation": false,
+    "options": {}
+   }
+  },
+  {
+   "id": "b270bd0b-19cf-4bdd-afe7-ececf2ac1e21",
+   "name": "Draft Offer",
+   "type": "@n8n/n8n-nodes-langchain.agent",
+   "typeVersion": 3.1,
+   "position": [
+    1560,
+    160
+   ],
+   "parameters": {
+    "promptType": "define",
+    "text": "={{ '<context>You are the front-desk assistant for a dental clinic. A patient just cancelled, freeing one slot. A deterministic checker has already ranked the waitlist \u2014 your only job is to write the short offer message for the top-ranked candidate. Nobody is messaged automatically; the front desk sends it.</context>' + '<task>Write the offer message, plain text only, no JSON, no markdown.</task>' + '<input>Clinic: ' + $json.clinic + '. Freed slot: ' + $json.slot.service + ' on ' + $json.slot.date + ' at ' + $json.slot.time + ', value $' + $json.slot.value_usd + '. Top candidate: ' + $json.topCandidate.name + ' (wants ' + $json.topCandidate.service_wanted + ', score ' + $json.topCandidate.score + ' of 100, waiting ' + $json.topCandidate.days_waiting + ' days). Match: ' + $json.matchType + '.</input>' + '<rules>Offer ONLY the freed slot exactly as given \u2014 never change the date, time, service or price. If the match is PARTIAL, say clearly the slot is for a different service than the one they asked for and ask them to confirm it suits them. Keep it under 60 words, friendly, one message. Never invent a phone number, an address or a discount. End by asking them to reply YES to confirm.</rules>' }}",
+    "options": {
+     "systemMessage": "You are the front-desk assistant for a dental clinic. Return ONLY the offer message text \u2014 no JSON, no markdown, no extra commentary."
+    }
+   }
+  },
+  {
+   "id": "f1d85495-8e10-42ab-a9fe-efc0ddd7b71a",
+   "name": "Parse Offer",
+   "type": "n8n-nodes-base.code",
+   "typeVersion": 2,
+   "position": [
+    1820,
+    160
+   ],
+   "parameters": {
+    "jsCode": "// The AI Agent outputs {output: '<text>'} \u2014 recover the draft via the ranked item.\nconst base = $('Rank + Tie-Break').first().json;\nconst raw = $json.output;\nlet draft = '';\nif (typeof raw === 'string') draft = raw.trim();\nelse if (raw && typeof raw === 'object') draft = (raw.draft || raw.text || '').toString().trim();\nif (!draft) {\n  const t = base.topCandidate;\n  draft = 'Hi ' + t.name + ', a ' + base.slot.service + ' slot opened at ' + base.clinic + ' on ' + base.slot.date + ' at ' + base.slot.time + ' ($' + base.slot.value_usd + '). Would you like it? Please reply YES to confirm.';\n  if (base.matchType === 'PARTIAL') draft += ' Note: this slot is for ' + base.slot.service + ', not the ' + t.service_wanted + ' you asked for \u2014 please confirm it suits you.';\n}\nconst summary = base.matchType === 'EXACT'\n  ? base.topCandidate.name + ' (score ' + base.topCandidate.score + '/100) is offered the freed ' + base.slot.service + ' slot first \u2014 $' + base.slot.value_usd + ' recovered if they confirm.'\n  : base.topCandidate.name + ' (score ' + base.topCandidate.score + '/100) is the best available match, but only PARTIAL \u2014 they asked for ' + base.topCandidate.service_wanted + ', not ' + base.slot.service + '. Offer only as an alternative and confirm, never silently repurpose the slot.';\nreturn {json: Object.assign({}, base, {offerDraft: draft, summary})};",
+    "mode": "runOnceForEachItem"
+   }
+  },
+  {
+   "id": "66d9cd44-953b-4a37-b257-10d3e3885bc2",
+   "name": "Clean Offer",
+   "type": "n8n-nodes-base.code",
+   "typeVersion": 2,
+   "position": [
+    1560,
+    480
+   ],
+   "parameters": {
+    "jsCode": "const d = $json;\nconst summary = 'Nobody on the waitlist fits the freed ' + d.slot.service + ' slot on ' + d.slot.date + ' at ' + d.slot.time + ' \u2014 the slot stays open. The front desk should call the waitlist or leave the slot open rather than offer it to the wrong patient.';\nreturn {json: Object.assign({}, d, {offerDraft: null, summary})};",
+    "mode": "runOnceForEachItem"
+   }
+  },
+  {
+   "id": "90f3dff1-dcbb-4fb1-a4be-be3a60c04de0",
+   "name": "Merge",
+   "type": "n8n-nodes-base.merge",
+   "typeVersion": 3,
+   "position": [
+    2080,
+    320
+   ],
+   "parameters": {
+    "mode": "append",
+    "numberInputs": 2,
+    "options": {}
+   }
+  },
+  {
+   "id": "b7f670c5-78b1-48c1-ab95-1129add53e5b",
+   "name": "Groq Chat Model",
+   "type": "@n8n/n8n-nodes-langchain.lmChatGroq",
+   "typeVersion": 1,
+   "position": [
+    2340,
+    160
+   ],
+   "parameters": {
+    "model": "openai/gpt-oss-120b",
+    "options": {
+     "temperature": 0.3,
+     "maxTokensToSample": 8000
+    }
+   },
+   "credentials": {
+    "groqApi": {
+     "id": "7JX1ltl0qs1xrSEY",
+     "name": "Groq account"
+    }
+   }
+  },
+  {
+   "id": "0469100a-ce60-4601-9e36-17b3eb79ff56",
+   "name": "Build Fill Report",
+   "type": "n8n-nodes-base.code",
+   "typeVersion": 2,
+   "position": [
+    2340,
+    320
+   ],
+   "parameters": {
+    "jsCode": "// Report data comes from the Merge node (Parse Offer or Clean Offer).\nconst d = $('Merge').first().json;\nfunction esc(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;'); }\nconst rows = d.ranked.map((r, i) => '<tr><td>' + (i + 1) + '</td><td>' + esc(r.name) + '</td><td>' + esc(r.service_wanted) + '</td><td>' + r.match + '</td><td><b>' + r.score + '</b></td><td>' + r.days_waiting + ' days</td><td>' + r.prior_no_shows + ' prior</td></tr>').join('');\nconst gatedRows = d.gatedOut.length ? d.gatedOut.map(g => '<li>' + esc(g.name) + ' \u2014 would have scored <b>' + g.score + '</b>, but ' + esc(g.reason) + '.</li>').join('') : '<li>None.</li>';\nconst unknownRows = d.unknownEntries.length ? d.unknownEntries.map(u => '<li>' + esc(u.name) + ' \u2014 ' + esc(u.reason) + '.</li>').join('') : '<li>None \u2014 every entry had a service and a window.</li>';\nconst offerBlock = d.offerDraft ? '<h2>Offer draft (front desk sends it \u2014 nobody is messaged automatically)</h2><pre>' + esc(d.offerDraft) + '</pre>' : '<h2>Offer draft</h2><p>None \u2014 nobody fits, so no offer is drafted.</p>';\nconst html = '<!DOCTYPE html><html><head><meta charset=\"utf-8\"><title>Waitlist Fill Report</title><style>body{font-family:Arial,sans-serif;margin:32px;color:#222}table{border-collapse:collapse;width:100%}th,td{border:1px solid #ccc;padding:8px;text-align:left}th{background:#f2f2f2}pre{background:#f7f7f7;padding:16px;white-space:pre-wrap}</style></head><body><h1>Waitlist Fill Report \u2014 ' + esc(d.clinic) + '</h1><p>Freed slot: <b>' + esc(d.slot.service) + '</b> on ' + d.slot.date + ' at ' + d.slot.time + ' \u00b7 Value $' + d.slot.value_usd + ' \u00b7 Cancelled ' + (d.slot.cancelled_at || '\u2014') + ' (' + (d.slot.notice_minutes || '\u2014') + ' min notice) \u00b7 Match: <b>' + d.matchType + '</b> \u00b7 Recovered: <b>$' + d.recoveredUsd + '</b></p><p>' + esc(d.summary) + '</p><h2>Ranked waitlist</h2><table><tr><th>#</th><th>Name</th><th>Wants</th><th>Match</th><th>Score /100</th><th>Waiting</th><th>No-shows</th></tr>' + (rows || '<tr><td colspan=\"7\">Nobody fits.</td></tr>') + '</table><h2>Gated out (ineligible before ranking)</h2><ul>' + gatedRows + '</ul><h2>Blank entries (excluded, never guessed)</h2><ul>' + unknownRows + '</ul>' + offerBlock + '<p>Scoring: service exact 40 / related 20 / other 0; window fits 30; can arrive within the slot 15; waiting days capped at 10; reliability +5 / 0 / \u221210 for 0 / 1 / 2+ prior no-shows. Hard gates: cannot arrive by slot start = ineligible; blank service or window = excluded + UNKNOWN. Ties break by longest wait. Nobody was messaged and no money moves \u2014 the front desk sends the offer.</p></body></html>';\nreturn [{json: {html, clinic: d.clinic, slot: d.slot, ranked: d.ranked, topCandidate: d.topCandidate, matchType: d.matchType, filled: d.filled, recoveredUsd: d.recoveredUsd, gatedOut: d.gatedOut, unknownEntries: d.unknownEntries, offerDraft: d.offerDraft, summary: d.summary}}];"
+   }
+  },
+  {
+   "id": "430695b4-fb3e-4647-abcc-2feab358b0bd",
+   "name": "Respond \u2014 Fill Report",
+   "type": "n8n-nodes-base.respondToWebhook",
+   "typeVersion": 1.1,
+   "position": [
+    2600,
+    320
+   ],
+   "parameters": {
+    "respondWith": "text",
+    "responseBody": "={{ JSON.stringify($json) }}",
+    "options": {
+     "responseHeaders": {
+      "entries": [
+       {
+        "name": "Content-Type",
+        "value": "application/json; charset=utf-8"
+       }
+      ]
+     }
+    }
+   }
+  }
+ ],
+ "pinData": {},
+ "settings": {
+  "executionOrder": "v1"
+ }
+}
