@@ -1,0 +1,26 @@
+A patient cancelled at 9:12. That chair sat empty till 5 — while 14 people were waiting for a slot.
+
+Not because nobody wanted it. Because the front desk was buried, and the waitlist was a piece of paper nobody had time to work through.
+
+I built the AI Appointment Waitlist Filler to fill the gap in minutes, not hours.
+
+How it works:
+A clinic posts the freed slot — date, time, service, value — plus its waitlist. Code scores every entry deterministically out of 100: service match (exact 40, related 20, other 0), time window fits (30), can arrive in time (15), days waiting (capped at 10), and reliability (+5 for zero prior no-shows, 0 for one, −10 for two or more). Two hard gates run before any ranking: someone who cannot arrive by the slot start is ineligible — points don't save them — and a blank service or window is excluded and flagged UNKNOWN, never guessed. Ties break by longest wait. AI writes only the personalised offer draft for the top-ranked candidate. Nobody is messaged automatically — the front desk sends it.
+
+Why it matters:
+- Dantas et al., systematic review of 105 studies (Health Policy, 2018): the average no-show rate across all specialties is around 23%. That is a worldwide average, not any one clinic's rate — rates vary widely by setting.
+- MGMA: well-run US single-specialty groups report 5–7% no-shows. So the size of the leak depends on the setting — and this workflow's maths never depends on either number.
+- Robotham et al. (BMJ Open, 2016): patients who got text notifications no-showed 15% vs 21% without. Reminders help — but this workflow is not a reminder. It recovers the slot after a cancellation happens.
+
+Live-tested today on a demo clinic's waitlist (freed slot: Fri 4 Dec, 10:00–11:00 crown prep, $450, cancelled 09:12):
+- Full waitlist: Sara scored 99 and was offered the slot first, then Bilal 89, Ayesha 80, Zain 52. Omar scored 81 on points but cannot arrive by 10:00 — gated out before ranking. $450 recovered.
+- No exact match: the best available was Ayesha at 80 — she wants a filling, not a crown prep — flagged PARTIAL. Offer only as an alternative and confirm, never silently repurpose the slot.
+- Top candidate cannot arrive: Sara gated out, Bilal (89) offered first.
+- Blank entry: Danish, service and window blank — excluded and flagged UNKNOWN. Never guessed.
+- Tie 94–94: Hina (waiting 9 days) offered first over Maryam (waiting 4 days) on longest wait.
+
+The match maths is deterministic code, never AI arithmetic. The AI only writes the offer draft for the top candidate — and it never invents a score, a time, or a patient.
+
+Want this filling your cancelled slots?
+
+DM me "FILL" and I'll walk you through it.
