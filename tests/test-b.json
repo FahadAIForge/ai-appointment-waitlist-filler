@@ -1,0 +1,33 @@
+{
+ "clinic": "Riverside Dental Clinic",
+ "slot": {
+  "date": "2026-12-04",
+  "time": "10:00-11:00",
+  "service": "crown prep",
+  "value_usd": 450,
+  "cancelled_at": "09:12",
+  "notice_minutes": 48,
+  "related_services": [
+   "filling",
+   "root canal"
+  ]
+ },
+ "waitlist": [
+  {
+   "name": "Ayesha",
+   "service_wanted": "filling",
+   "available_window": "09:00-12:00",
+   "can_arrive_by": "09:45",
+   "days_waiting": 10,
+   "prior_no_shows": 0
+  },
+  {
+   "name": "Zain",
+   "service_wanted": "cleaning",
+   "available_window": "09:00-12:00",
+   "can_arrive_by": "09:15",
+   "days_waiting": 7,
+   "prior_no_shows": 1
+  }
+ ]
+}
